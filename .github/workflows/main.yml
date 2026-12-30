@@ -1,0 +1,25 @@
+name: Build Mac app
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for arch in arm64 x86_64; do
+            swiftc -O -parse-as-library -target $arch-apple-macos13 app.swift -o bin-$arch
+          done
+          app=keyautoclicker.app/Contents
+          mkdir -p $app/MacOS $app/Resources
+          lipo -create bin-arm64 bin-x86_64 -o $app/MacOS/keyautoclicker
+          cp icon.icns $app/Resources/
+          for pair in CFBundleExecutable=keyautoclicker CFBundleIdentifier=com.keyautoclicker.app CFBundleIconFile=icon CFBundlePackageType=APPL LSMinimumSystemVersion=13.0; do
+            defaults write "$PWD/$app/Info" "${pair%=*}" "${pair#*=}"
+          done
+          codesign --force --sign - keyautoclicker.app
+          ditto -c -k --keepParent keyautoclicker.app keyautoclicker.zip
+      - run: gh release create "v${{ github.run_number }}" keyautoclicker.zip --title keyautoclicker --notes "Mac app"
+        env:
+          GH_TOKEN: ${{ github.token }}
